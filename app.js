@@ -89,7 +89,64 @@ const COMMON_EXAMS = [
   { name: 'Ultrassom de abdome', unit: '' },
   { name: 'Densitometria óssea', unit: '' },
   { name: 'Teste ergométrico', unit: '' },
+  { name: 'Insulina', unit: '' },
+  { name: 'Glicose', unit: 'mg/dL' },
+  { name: 'Gama GT', unit: 'U/L' },
+  { name: 'Apolipoproteína A1 (APO-A1)', unit: '' },
+  { name: 'Apolipoproteína B (APO-B)', unit: '' },
+  { name: 'Lipoproteína (a)', unit: '' },
+  { name: 'Homocisteína', unit: '' },
+  { name: 'PCR ultrassensível', unit: 'mg/L' },
+  { name: 'T3 livre', unit: '' },
+  { name: 'PTH (paratormônio)', unit: '' },
+  { name: 'Tireoglobulina', unit: '' },
+  { name: 'Ácido fólico', unit: '' },
+  { name: 'Selênio', unit: '' },
+  { name: 'Zinco', unit: '' },
+  { name: 'Magnésio', unit: '' },
+  { name: 'Cálcio iônico', unit: '' },
+  { name: 'Retinol (vitamina A)', unit: '' },
 ];
+
+// Nomes que aparecem de jeitos diferentes nos pedidos médicos → nome padrão do app
+// (assim os resultados do mesmo exame ficam agrupados no histórico)
+const EXAM_ALIASES = {
+  'ldl': 'Colesterol LDL',
+  'hdl': 'Colesterol HDL',
+  'colesterol ldl': 'Colesterol LDL',
+  'colesterol hdl': 'Colesterol HDL',
+  'triglicerides': 'Triglicerídeos',
+  'hemoglobina glicada': 'Hemoglobina glicada (HbA1c)',
+  'hba1c': 'Hemoglobina glicada (HbA1c)',
+  'tgp/alt': 'TGP (ALT)',
+  'tgp': 'TGP (ALT)',
+  'alt': 'TGP (ALT)',
+  'tgo/ast': 'TGO (AST)',
+  'tgo': 'TGO (AST)',
+  'ast': 'TGO (AST)',
+  '25-oh vitamina d': 'Vitamina D (25-OH)',
+  'vitamina d': 'Vitamina D (25-OH)',
+  'vitamina d 25-oh': 'Vitamina D (25-OH)',
+  't4 l': 'T4 livre',
+  't4l': 'T4 livre',
+  't3 l': 'T3 livre',
+  't3l': 'T3 livre',
+  'apo-a1': 'Apolipoproteína A1 (APO-A1)',
+  'apo a1': 'Apolipoproteína A1 (APO-A1)',
+  'apo-b': 'Apolipoproteína B (APO-B)',
+  'apo b': 'Apolipoproteína B (APO-B)',
+  'lipoproteina a': 'Lipoproteína (a)',
+  'lipoproteina (a)': 'Lipoproteína (a)',
+  'proteina c reativa ultra sensivel': 'PCR ultrassensível',
+  'proteina c reativa ultrassensivel': 'PCR ultrassensível',
+  'pcr ultrassensivel': 'PCR ultrassensível',
+  'pcr-us': 'PCR ultrassensível',
+  'gama gt': 'Gama GT',
+  'ggt': 'Gama GT',
+  'pth': 'PTH (paratormônio)',
+  'retinol': 'Retinol (vitamina A)',
+  'b12': 'Vitamina B12',
+};
 
 const HABIT_EMOJIS = ['💪', '💧', '😴', '🥗', '🧘', '🚶', '🍎', '📖', '☀️', '🦷', '💊', '🧴'];
 
@@ -980,6 +1037,7 @@ function renderExams() {
       <div class="actions-row">
         <button class="btn" data-action="new-pending-exam">${ICONS.plus} Exame a fazer</button>
         <button class="btn btn-soft" data-action="new-exam-result">${ICONS.plus} Registrar resultado</button>
+        <button class="btn btn-ghost" data-action="import-exam-list">${ICONS.upload} Importar lista</button>
       </div>
     </div>
     <article class="card no-hover">${pendingHtml}</article>
@@ -1035,6 +1093,83 @@ function getExamNameSuggestions() {
   COMMON_EXAMS.forEach((exam) => names.set(normalizeName(exam.name), exam.name));
   appData.exams.forEach((exam) => names.set(normalizeName(exam.name), exam.name));
   return Array.from(names.values()).sort((first, second) => first.localeCompare(second, 'pt-BR'));
+}
+
+// Transforma um texto (um exame por linha) em nomes padronizados, sem repetições
+function parseExamList(text) {
+  const names = [];
+  String(text || '').split(/\r?\n/).forEach((line) => {
+    const cleaned = line.replace(/^\s*(?:[•·\-–—*]+|\d+[.)])\s*/, '').trim(); // tira marcadores como • - 1. 2)
+    if (!cleaned) return;
+    const standardName = EXAM_ALIASES[normalizeName(cleaned)] ||
+      (COMMON_EXAMS.find((exam) => normalizeName(exam.name) === normalizeName(cleaned)) || {}).name || cleaned;
+    if (!names.some((name) => normalizeName(name) === normalizeName(standardName))) names.push(standardName);
+  });
+  return names;
+}
+
+// Janela para adicionar vários exames "a fazer" de uma vez (colando a lista ou carregando um arquivo)
+function openExamListImport() {
+  openModal({
+    title: 'Importar lista de exames',
+    bodyHtml: `
+      <p class="muted">Cole a lista do pedido, um exame por linha, ou carregue um arquivo (.txt ou .json). Os nomes são padronizados para agrupar com resultados anteriores.</p>
+      <label class="field"><span>Exames (um por linha)</span>
+        <textarea name="list" rows="9" placeholder="Hemograma completo&#10;Ferritina&#10;Colesterol total&#10;…"></textarea></label>
+      <label class="field"><span>Ou carregue um arquivo</span><input type="file" name="listFile" accept=".txt,.json,text/plain,application/json"></label>
+      <div class="form-row">
+        <label class="field"><span>Pedido por</span><input name="doctor" placeholder="Ex.: Dra. Ana (nutricionista)"></label>
+        <label class="field"><span>Data prevista (opcional)</span><input type="date" name="plannedDate"></label>
+      </div>
+      <div class="notice sky" data-import-preview>Nenhum exame na lista ainda.</div>`,
+    submitLabel: 'Adicionar exames',
+    onOpen: (form) => {
+      const preview = form.querySelector('[data-import-preview]');
+      const updatePreview = () => {
+        const names = parseExamList(form.elements.list.value);
+        const pendingNames = getPendingExams().map((exam) => normalizeName(exam.name));
+        const repeated = names.filter((name) => pendingNames.includes(normalizeName(name)));
+        preview.innerHTML = names.length === 0 ? 'Nenhum exame na lista ainda.'
+          : `<strong>${names.length - repeated.length} exame${names.length - repeated.length === 1 ? '' : 's'} para adicionar</strong>` +
+            (repeated.length ? ` · ${repeated.length} já estão em “A fazer” e serão ignorados` : '') +
+            `<br><span class="small">${names.map(escapeHtml).join(' · ')}</span>`;
+      };
+      form.elements.list.addEventListener('input', updatePreview);
+      form.elements.listFile.addEventListener('change', () => {
+        const file = form.elements.listFile.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            if (file.name.toLowerCase().endsWith('.json')) {
+              const imported = JSON.parse(reader.result);
+              if (imported.tipo !== 'saude-exames' || !Array.isArray(imported.exams)) throw new Error('formato');
+              form.elements.list.value = imported.exams.join('\n');
+              if (imported.doctor) form.elements.doctor.value = imported.doctor;
+              if (imported.plannedDate) form.elements.plannedDate.value = imported.plannedDate;
+            } else {
+              form.elements.list.value = reader.result;
+            }
+            updatePreview();
+          } catch (error) {
+            showToast('Não consegui ler esse arquivo de exames.');
+          }
+        };
+        reader.readAsText(file);
+      });
+    },
+    onSubmit: (form) => {
+      const names = parseExamList(form.elements.list.value);
+      const pendingNames = getPendingExams().map((exam) => normalizeName(exam.name));
+      const newNames = names.filter((name) => !pendingNames.includes(normalizeName(name)));
+      if (newNames.length === 0) { showToast(names.length ? 'Todos esses exames já estão em “A fazer”.' : 'A lista está vazia.'); return false; }
+      const doctor = form.elements.doctor.value.trim();
+      const plannedDate = form.elements.plannedDate.value;
+      newNames.forEach((name) => appData.exams.push({ id: createId(), name, plannedDate, doctor, attachments: [], status: 'pendente' }));
+      saveData(); render();
+      showToast(`${newNames.length} exame${newNames.length > 1 ? 's adicionados' : ' adicionado'} em “A fazer”.`);
+    },
+  });
 }
 
 function openPendingExamForm(examId) {
@@ -3268,6 +3403,7 @@ const ACTIONS = {
   'distribute-appointments': () => distributeAppointments(),
 
   'new-pending-exam': () => openPendingExamForm(null),
+  'import-exam-list': () => openExamListImport(),
   'edit-pending-exam': (button) => openPendingExamForm(button.dataset.id),
   'register-exam-result': (button) => openExamResultForm(button.dataset.id),
   'new-exam-result': () => openExamResultForm(null),

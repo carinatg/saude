@@ -8,7 +8,7 @@
    os aparelhos baixem os arquivos novos.
    ========================================================= */
 
-const CACHE_VERSION = 'saude-v3';
+const CACHE_VERSION = 'saude-v4';
 const APP_FILES = [
   './',
   './index.html',
