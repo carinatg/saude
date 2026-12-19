@@ -1489,7 +1489,11 @@ function renderMeals() {
 
     <div class="card-header" style="margin-bottom:8px">
       <span class="card-label">Refeições do plano</span>
-      <button class="btn btn-small" data-action="new-plan-meal">${ICONS.plus} Refeição</button>
+      <div class="actions-row">
+        <label class="btn btn-small btn-ghost" title="Carrega as refeições de um arquivo .json">${ICONS.upload} Importar refeições
+          <input type="file" hidden accept="application/json,.json" data-change="import-meal-plan"></label>
+        <button class="btn btn-small" data-action="new-plan-meal">${ICONS.plus} Refeição</button>
+      </div>
     </div>
     ${meals.length === 0
       ? emptyStateHtml('🥗', 'Nenhuma refeição cadastrada', 'Transcreva as refeições do plano (ex.: café da manhã, almoço) para registrar o que comeu em cada uma.', true)
@@ -1503,7 +1507,7 @@ function renderMeals() {
             </div>
             ${meal.description ? `<span class="meal-plan-text">${escapeHtml(meal.description)}</span>` : ''}
           </div>`).join('')}</div>`}
-    <p class="field-help" style="margin-top:10px">O app não lê o conteúdo do PDF automaticamente: o arquivo fica guardado para consulta, e as refeições você transcreve uma vez.</p>
+    <p class="field-help" style="margin-top:10px">O app não lê o conteúdo do PDF automaticamente: o arquivo fica guardado para consulta, e as refeições você transcreve uma vez (à mão ou com “Importar refeições”, a partir de um arquivo .json).</p>
   </article>`;
 
   // Coluna da direita: registro do dia + resumo da semana
@@ -1566,6 +1570,36 @@ function renderMeals() {
   </div>`;
 
   return `<div class="meals-grid">${planCard}${logCard}</div>`;
+}
+
+// Carrega as refeições do plano a partir de um arquivo .json (tipo "saude-plano-alimentar")
+function importMealPlan(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let imported;
+    try { imported = JSON.parse(reader.result); } catch (error) { showToast('Não consegui ler esse arquivo.'); return; }
+    if (!imported || imported.tipo !== 'saude-plano-alimentar' || !Array.isArray(imported.meals)) {
+      showToast('Este arquivo não é um plano alimentar do app.');
+      return;
+    }
+    const plan = appData.mealPlan;
+    if (plan.meals.length && !confirm(`O plano atual tem ${plan.meals.length} refeição(ões). Substituir pelas ${imported.meals.length} do arquivo? Os registros de refeições já feitos continuam guardados.`)) return;
+
+    // Registros ligados às refeições antigas guardam o nome da refeição
+    plan.meals.forEach((meal) => appData.mealLogs.forEach((log) => {
+      if (log.mealId === meal.id) { log.mealName = meal.name; log.mealId = null; }
+    }));
+    plan.meals = imported.meals.map((meal) => ({
+      id: createId(),
+      name: String(meal.name || 'Refeição').trim(),
+      time: /^\d{2}:\d{2}$/.test(meal.time || '') ? meal.time : '',
+      description: String(meal.description || '').trim(),
+    }));
+    if (imported.notes) plan.notes = String(imported.notes).trim();
+    saveData(); render();
+    showToast(`${plan.meals.length} refeições importadas para o plano.`);
+  };
+  reader.readAsText(file);
 }
 
 function openPlanMealForm(mealId) {
@@ -3349,6 +3383,7 @@ const CHANGE_HANDLERS = {
     saveData(); render();
     showToast(`${newFiles.length} arquivo${newFiles.length > 1 ? 's enviados' : ' enviado'}.`);
   },
+  'import-meal-plan': (input) => { if (input.files[0]) importMealPlan(input.files[0]); },
   'sleep-goal': (input) => {
     appData.settings.sleepGoalHours = parseNumber(input.value);
     saveData(); render();
