@@ -8,7 +8,7 @@
    os aparelhos baixem os arquivos novos.
    ========================================================= */
 
-const CACHE_VERSION = 'saude-v2';
+const CACHE_VERSION = 'saude-v3';
 const APP_FILES = [
   './',
   './index.html',
@@ -23,7 +23,9 @@ const APP_FILES = [
 
 // Na instalação, guarda os arquivos do app
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_FILES)));
+  // cache: 'reload' garante que a cópia guardada seja a versão mais nova do servidor
+  event.waitUntil(caches.open(CACHE_VERSION).then((cache) =>
+    cache.addAll(APP_FILES.map((file) => new Request(file, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -53,7 +55,8 @@ self.addEventListener('fetch', (event) => {
 
   // Arquivos do app: tenta a internet primeiro (para pegar atualizações) e usa a cópia se estiver sem conexão
   if (url.origin === self.location.origin) {
-    event.respondWith(fetch(request).then((response) => {
+    // cache: 'no-cache' faz o navegador conferir no servidor se o arquivo mudou
+    event.respondWith(fetch(request, { cache: 'no-cache' }).then((response) => {
       if (response.ok) caches.open(CACHE_VERSION).then((cache) => cache.put(request, response.clone()));
       return response;
     }).catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html'))));

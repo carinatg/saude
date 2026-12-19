@@ -3442,7 +3442,17 @@ render();
 // para abrir sem conexão e poder ser instalado no celular.
 // Abrindo o index.html direto do computador (file://), isso é ignorado.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('service-worker.js').catch((error) => console.warn('Service worker não registrado', error));
+  navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' })
+    .then((registration) => registration.update())
+    .catch((error) => console.warn('Service worker não registrado', error));
+  // Quando uma versão nova do app é instalada, recarrega a página uma vez para usá-la
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadedForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloadedForUpdate) return;
+    reloadedForUpdate = true;
+    window.location.reload();
+  });
 }
 // Pede ao navegador para não apagar os dados do app quando faltar espaço
 if (navigator.storage && navigator.storage.persist) {
